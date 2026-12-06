@@ -32,6 +32,7 @@ from aiortc import (
 from av import AudioFrame
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util.ssl import get_default_context
 
 from .pin import encode_live_view_pin
 
@@ -1222,6 +1223,9 @@ class EcovacsLiveViewSession:
         )
         self.websocket = await websockets.connect(
             signed,
+            # HA's shared SSL context: avoids blocking certificate loading
+            # inside the event loop.
+            ssl=get_default_context(),
             ping_interval=20,
             ping_timeout=20,
             close_timeout=10,

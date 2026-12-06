@@ -9,6 +9,7 @@ from typing import Any
 import aiohttp
 
 from deebot_client.authentication import Authenticator, create_rest_config
+from deebot_client.models import AccountCredentials
 from deebot_client.util import md5
 
 from homeassistant.core import HomeAssistant
@@ -27,6 +28,36 @@ _APP_ID = "ecovacs"
 _APP_VERSION = "3.15.0"
 _APP_CHANNEL = "google_play"
 _REALM = "ecouser.net"
+
+
+def core_ecovacs_login(
+    hass: HomeAssistant, account: str
+) -> tuple[str, AccountCredentials] | None:
+    """Return (device_id, account credentials) of the core ecovacs entry.
+
+    ECOVACS rejects password logins from new device ids for some accounts
+    (code 1013 "Please update to the latest version") and the e-mail device
+    verification can fail with code 0003. The core Home Assistant ecovacs
+    integration already holds a verified device id and account token for the
+    same account, so reuse them for a token based login.
+    """
+    wanted = account.strip().casefold()
+    for entry in hass.config_entries.async_entries("ecovacs"):
+        data = entry.data
+        if str(data.get("username", "")).strip().casefold() != wanted:
+            continue
+        creds = data.get("account_credentials")
+        device_id = data.get("device_id")
+        if not isinstance(creds, dict) or not device_id:
+            continue
+        try:
+            return str(device_id), AccountCredentials(
+                access_token=str(creds["access_token"]),
+                user_id=str(creds["user_id"]),
+            )
+        except KeyError:
+            continue
+    return None
 
 
 def _jwt_resource(token: str) -> str:
@@ -175,6 +206,10 @@ async def async_authenticate_and_discover(
         session = async_get_clientsession(hass)
 
     login_client_id = str(entry_data[CONF_CLIENT_ID])
+    account_credentials = None
+    if core := core_ecovacs_login(hass, str(entry_data[CONF_ACCOUNT])):
+        login_client_id, account_credentials = core
+        _LOGGER.debug("Using core ecovacs account token for Live View login")
     rest_config = create_rest_config(
         session,
         device_id=login_client_id,
@@ -184,6 +219,11 @@ async def async_authenticate_and_discover(
         rest_config,
         str(entry_data[CONF_ACCOUNT]),
         md5(str(entry_data[CONF_PASSWORD])),
+        **(
+            {"account_credentials": account_credentials}
+            if account_credentials is not None
+            else {}
+        ),
     )
 
     credentials = await authenticator.authenticate()
@@ -194,4 +234,4 @@ async def async_authenticate_and_discover(
         login_client_id=login_client_id,
     )
 
-    return authenticator, credentials, rest_config, devices
+    return authenticator, credentials, rest_config, devices, login_client_id
