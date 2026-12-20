@@ -2,13 +2,19 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import logging
 from typing import Any
 
 import aiohttp
 
-from deebot_client.authentication import Authenticator, create_rest_config
+from deebot_client.authentication import (
+    Authenticator,
+    RestConfiguration,
+    create_rest_config,
+)
+from deebot_client.const import COUNTRY_CHINA
 from deebot_client.util import md5
 
 from homeassistant.core import HomeAssistant
@@ -27,6 +33,20 @@ _APP_ID = "ecovacs"
 _APP_VERSION = "3.15.0"
 _APP_CHANNEL = "google_play"
 _REALM = "ecouser.net"
+
+
+def create_authenticator(
+    rest_config: RestConfiguration, account: str, password: str
+) -> Authenticator:
+    """Use the same login protocol for setup and saved entries."""
+    # login2 protects the original password itself. China and older clients
+    # still use the legacy login endpoint, which expects the MD5 digest.
+    if (
+        rest_config.country != COUNTRY_CHINA
+        and "use_login2" in inspect.signature(Authenticator).parameters
+    ):
+        return Authenticator(rest_config, account, password, use_login2=True)
+    return Authenticator(rest_config, account, md5(password))
 
 
 def _jwt_resource(token: str) -> str:
@@ -180,10 +200,10 @@ async def async_authenticate_and_discover(
         device_id=login_client_id,
         alpha_2_country=str(entry_data[CONF_COUNTRY]),
     )
-    authenticator = Authenticator(
+    authenticator = create_authenticator(
         rest_config,
         str(entry_data[CONF_ACCOUNT]),
-        md5(str(entry_data[CONF_PASSWORD])),
+        str(entry_data[CONF_PASSWORD]),
     )
 
     credentials = await authenticator.authenticate()

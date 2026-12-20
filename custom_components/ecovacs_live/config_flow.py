@@ -20,7 +20,7 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .client import async_get_global_device_list
+from .client import async_get_global_device_list, create_authenticator
 
 from .const import (
     CONF_ACCOUNT,
@@ -89,11 +89,7 @@ class EcovacsLiveConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     alpha_2_country=country,
                 )
                 self._rest_config = rest_config
-                self._authenticator = Authenticator(
-                    rest_config,
-                    account,
-                    md5(password),
-                )
+                self._authenticator = create_authenticator(rest_config, account, password)
                 try:
                     await self._authenticator.authenticate()
                 except DeviceVerificationRequiredError:
