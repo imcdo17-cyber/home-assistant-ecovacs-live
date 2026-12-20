@@ -78,6 +78,11 @@ You will be asked for:
 If ECOVACS requires device verification, the integration will prompt for the
 email verification code.
 
+Setup and saved entries use `login2` outside China when the installed
+`deebot-client` supports the [`use_login2` option](https://github.com/DeebotUniverse/client.py/pull/2114).
+China and older clients (including 18.9.0) keep the existing login flow.
+Installing this integration alone does not add `login2` to an older client.
+
 ## Using Live View
 
 1. Press **Start live view**.
